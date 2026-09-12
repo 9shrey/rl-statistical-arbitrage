@@ -5,6 +5,7 @@ from arb.env.gym_env import (
     ACTION_SHORT,
     EnvSpec,
     PairsTradingEnv,
+    PairsTradingEnvContinuous,
     make_env_spec,
 )
 from arb.env.portfolio import Portfolio
@@ -17,6 +18,7 @@ __all__ = [
     "CostModel",
     "EnvSpec",
     "PairsTradingEnv",
+    "PairsTradingEnvContinuous",
     "Portfolio",
     "compute_reward",
     "make_env_spec",

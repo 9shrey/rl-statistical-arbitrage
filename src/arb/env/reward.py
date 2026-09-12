@@ -4,7 +4,7 @@ from __future__ import annotations
 
 def compute_reward(
     pnl_pct: float,
-    delta_position: int,
+    delta_position: float,
     cost_bps: float,
     drawdown: float,
     *,

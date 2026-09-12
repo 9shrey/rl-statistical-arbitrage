@@ -36,6 +36,13 @@ ACTION_LONG = 1
 ACTION_SHORT = 2
 _ACTION_TO_POS = {ACTION_FLAT: 0, ACTION_LONG: 1, ACTION_SHORT: -1}
 
+# Stable-Baselines3 rejects anything that is not a genuine ``gymnasium.Env``
+# instance (see ``vec_env/patch_gym.py``), so inheriting is not cosmetic: without
+# it ``DummyVecEnv`` raises before any algorithm is constructed. When gymnasium is
+# absent we fall back to ``object`` and the class stays usable as the plain
+# reset/step container this module's docstring promises.
+_EnvBase: type = gym.Env if _HAS_GYM else object  # type: ignore[assignment]
+
 
 @dataclass
 class EnvSpec:
@@ -89,12 +96,17 @@ def make_env_spec(
     )
 
 
-class PairsTradingEnv:
-    """Plain Python environment with a Gymnasium-compatible surface."""
+class PairsTradingEnv(_EnvBase):
+    """Pairs trading environment.
+
+    Subclasses ``gymnasium.Env`` when gymnasium is installed so Stable-Baselines3
+    will accept it; degrades to a plain reset/step class otherwise.
+    """
 
     metadata: ClassVar[dict[str, list[str]]] = {"render_modes": ["human", "none"]}
 
     def __init__(self, spec: EnvSpec, seed: int = 0):
+        super().__init__()
         self.spec = spec
         self._rng = np.random.default_rng(seed)
         self._t = 0
@@ -116,11 +128,20 @@ class PairsTradingEnv:
         self.portfolio = Portfolio()
         return self._obs(), {}
 
-    def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+    def _action_to_position(self, action: Any) -> float:
+        """Map an action onto a target spread position.
+
+        Ternary here; :class:`PairsTradingEnvContinuous` overrides it. Everything
+        downstream in :meth:`step` is float-safe, so the mapping is the only thing
+        that has to change between the discrete and continuous variants.
+        """
+        return float(_ACTION_TO_POS[int(action)])
+
+    def step(self, action: Any) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         if self._t >= self._n:
             raise RuntimeError("step called past end of episode")
 
-        new_pos = _ACTION_TO_POS[int(action)]
+        new_pos = self._action_to_position(action)
         old_pos = self.portfolio.position
         delta_position = new_pos - old_pos
 
@@ -172,3 +193,28 @@ class PairsTradingEnv:
         idx = min(self._t, self._n - 1)
         feats = self.spec.features[idx]
         return np.concatenate([feats, np.array([self.portfolio.position], dtype=np.float32)]).astype(np.float32)
+
+
+class PairsTradingEnvContinuous(PairsTradingEnv):
+    """Pairs trading with continuous position sizing.
+
+    Action is a target position in ``[-1, +1]`` rather than one of three discrete
+    states, so the agent can scale conviction instead of only choosing a side.
+    This also makes the environment trainable by continuous-control algorithms
+    such as SAC, which reject ``Discrete`` action spaces outright.
+
+    The cost and reward model is unchanged and already charges on
+    ``abs(delta_position)``, so partial sizing is priced correctly: moving from
+    +0.2 to +0.5 costs three tenths of what a full flip would.
+    """
+
+    def __init__(self, spec: EnvSpec, seed: int = 0):
+        super().__init__(spec, seed=seed)
+        if _HAS_GYM:  # pragma: no cover - exercised only with the RL stack installed
+            self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(1,), dtype=np.float32)
+
+    def _action_to_position(self, action: Any) -> float:
+        # SB3 hands continuous actions through as arrays; clip because a Gaussian
+        # policy can propose values outside the declared bounds.
+        value = float(np.asarray(action, dtype=np.float64).flatten()[0])
+        return float(np.clip(value, -1.0, 1.0))

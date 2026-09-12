@@ -60,6 +60,8 @@ def train_ppo(
         clip_range=clip_range,
         ent_coef=ent_coef,
         seed=seed,
+        # An MlpPolicy this small trains faster on CPU, and SB3 warns if left on GPU.
+        device="cpu",
         verbose=0,
     )
     model.learn(total_timesteps=total_timesteps)

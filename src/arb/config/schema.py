@@ -78,11 +78,24 @@ class PPOHyperparams(BaseModel):
     ent_coef: float = 0.0
 
 
+class SACHyperparams(BaseModel):
+    learning_rate: float = 3.0e-4
+    buffer_size: int = 100_000
+    batch_size: int = 256
+    tau: float = 0.005
+    gamma: float = 0.99
+    learning_starts: int = 1_000
+    train_freq: int = 1
+    gradient_steps: int = 1
+    ent_coef: str | float = "auto"
+
+
 class TrainConfig(BaseModel):
     algo: Literal["zscore_baseline", "grid_baseline", "buy_hold", "ppo", "sac"] = "zscore_baseline"
     total_timesteps: int = 200_000
     n_envs: int = 1
     ppo: PPOHyperparams = Field(default_factory=PPOHyperparams)
+    sac: SACHyperparams = Field(default_factory=SACHyperparams)
 
 
 class BacktestConfig(BaseModel):

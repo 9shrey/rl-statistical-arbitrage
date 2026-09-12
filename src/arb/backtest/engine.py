@@ -61,6 +61,23 @@ def _make_policy(name: str, cfg: AppConfig, train_spec) -> Policy:  # type: igno
             clip_range=cfg.train.ppo.clip_range,
             ent_coef=cfg.train.ppo.ent_coef,
         )
+    if name == "sac":
+        from arb.policy.sac import train_sac
+
+        return train_sac(
+            train_spec,
+            total_timesteps=cfg.train.total_timesteps,
+            seed=cfg.seed,
+            learning_rate=cfg.train.sac.learning_rate,
+            buffer_size=cfg.train.sac.buffer_size,
+            batch_size=cfg.train.sac.batch_size,
+            tau=cfg.train.sac.tau,
+            gamma=cfg.train.sac.gamma,
+            learning_starts=cfg.train.sac.learning_starts,
+            train_freq=cfg.train.sac.train_freq,
+            gradient_steps=cfg.train.sac.gradient_steps,
+            ent_coef=cfg.train.sac.ent_coef,
+        )
     raise ValueError(f"Unknown policy/algo: {name}")
 
 

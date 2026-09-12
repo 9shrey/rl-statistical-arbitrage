@@ -73,6 +73,7 @@ markers = [
     "slow: long-running tests (excluded from default run)",
     "integration: end-to-end integration tests",
     "property: hypothesis-based property tests",
+    "rl: requires the optional RL stack (gymnasium, stable-baselines3, torch)",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning",
