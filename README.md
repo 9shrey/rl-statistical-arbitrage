@@ -46,11 +46,15 @@ flowchart LR
 Implemented:
 
 - Discrete action environment: flat, long spread, short spread.
+- Continuous action environment: target position in [-1, +1], so size is a decision, not just side.
 - PPO via Stable-Baselines3 on the discrete environment.
+- SAC via Stable-Baselines3 on the continuous environment.
 - Train-window-only cointegration pair selection.
-- Fixture-backed point-in-time universe snapshots.
+- Point-in-time universe snapshots: an effective-dated listing table drops bars outside a symbol's
+  tradeable window, set via `data.universe_path`.
 - Transaction-cost-adjusted fold metrics and leaderboard reports.
-- Optional local MLflow logging behind `mlflow.enabled: true`.
+- Local MLflow logging behind `mlflow.enabled: true` — params, per-fold and aggregate metrics, and
+  run artifacts.
 
 Future work:
 
@@ -101,7 +105,10 @@ make report CONFIG=configs/full.yaml
 - RL policies are unstable across seeds and can overfit small walk-forward windows.
 - yfinance bars may contain adjustments, missing data, and vendor quirks.
 - PPO may fail to beat simple z-score baselines; the report states the result instead of assuming outperformance.
-- SAC is intentionally excluded until a continuous-action environment is implemented and tested.
+- The same applies to SAC: a continuous action space lets the agent size positions, which is not by
+  itself evidence that it should. Compare against the baselines before believing it.
+- PIT filtering is only as good as the snapshot it is given; with no `universe_path` configured, no
+  survivorship control is applied at all.
 
 ## Useful Files
 

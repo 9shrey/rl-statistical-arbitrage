@@ -40,6 +40,35 @@ def _run_params(cfg, config_path: str) -> dict:  # type: ignore[no-untyped-def]
     return params
 
 
+def _apply_point_in_time_universe(bars: dict, cfg, tracker) -> dict:  # type: ignore[no-untyped-def]
+    """Drop bars outside each symbol's tradeable window.
+
+    Vendor files routinely carry rows past a delisting. Left in, they let a
+    backtest trade a name that no longer existed — textbook survivorship bias.
+    """
+    from arb.data.universe import clip_to_listing_window, load_universe
+
+    snapshot = load_universe(cfg.data.universe_path)
+    clipped: dict = {}
+    dropped_total = 0
+    for sym, df in bars.items():
+        kept = clip_to_listing_window(df, sym, snapshot)
+        dropped = len(df) - len(kept)
+        if dropped:
+            listing = snapshot.listing_for(sym)
+            log.info(
+                "PIT universe | %s | dropped %d bars outside listing window (%s..%s)",
+                sym,
+                dropped,
+                listing.start.date(),
+                listing.end.date() if listing.end else "open",
+            )
+        dropped_total += dropped
+        clipped[sym] = kept
+    tracker.log_metrics({"pit_bars_dropped": float(dropped_total)})
+    return clipped
+
+
 def _pipeline(config_path: str) -> dict:
     """End-to-end: load -> data -> features -> walk-forward -> metrics dict."""
     from arb.backtest.engine import aggregate, run_walk_forward
@@ -62,6 +91,8 @@ def _pipeline(config_path: str) -> dict:
             end=str(cfg.data.end),
             seed=cfg.seed,
         )
+        if cfg.data.universe_path:
+            bars = _apply_point_in_time_universe(bars, cfg, tracker)
         pair = align_pair(bars)
         feats = build_features(pair, cfg.spread.hedge_window_days, cfg.spread.zscore_window_days)
         results = run_walk_forward(feats, cfg)

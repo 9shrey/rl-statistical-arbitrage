@@ -14,6 +14,9 @@ class DataConfig(BaseModel):
     end: date
     symbols: list[str]
     cache_dir: str = "data/raw"
+    # Effective-dated listing table. When set, bars outside a symbol's tradeable
+    # window are dropped before features are built (BIAS_CHECKLIST item 2).
+    universe_path: str | None = None
 
     @field_validator("symbols")
     @classmethod
