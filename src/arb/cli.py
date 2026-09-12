@@ -150,7 +150,14 @@ def backtest(config: str = typer.Option("configs/default.yaml", "--config", "-c"
 
 
 @app.command()
-def report(config: str = typer.Option("configs/default.yaml", "--config", "-c")) -> None:
+def report(
+    config: str = typer.Option("configs/default.yaml", "--config", "-c"),
+    include_rl: bool = typer.Option(
+        False,
+        "--include-rl/--baselines-only",
+        help="Also train and score PPO and SAC. Slow — they train once per fold.",
+    ),
+) -> None:
     """Generate a leaderboard comparing baselines vs configured policy."""
     from arb.backtest.engine import run_walk_forward
     from arb.config.schema import AppConfig
@@ -171,8 +178,14 @@ def report(config: str = typer.Option("configs/default.yaml", "--config", "-c"))
     )
     pair = align_pair(bars)
     feats = build_features(pair, cfg.spread.hedge_window_days, cfg.spread.zscore_window_days)
+    algos = ["zscore_baseline", "grid_baseline", "buy_hold"]
+    if include_rl:
+        # Both are trained per fold, so this multiplies runtime by the number of folds.
+        algos += ["ppo", "sac"]
+
     out: dict = {}
-    for algo in ["zscore_baseline", "grid_baseline", "buy_hold"]:
+    for algo in algos:
+        log.info("leaderboard | running %s", algo)
         cfg_local = AppConfig(**{**cfg.model_dump(), "train": {**cfg.train.model_dump(), "algo": algo}})
         out[algo] = run_walk_forward(feats, cfg_local)
     art_dir = Path(cfg.artifacts_dir)
