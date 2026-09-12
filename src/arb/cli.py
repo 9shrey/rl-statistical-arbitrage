@@ -13,47 +13,90 @@ app = typer.Typer(add_completion=False, no_args_is_help=True, help="RL Statistic
 log = get_logger("arb.cli")
 
 
+def _run_params(cfg, config_path: str) -> dict:  # type: ignore[no-untyped-def]
+    """The parameters that have to match for a run to be reproducible."""
+    params = {
+        "config": str(config_path),
+        "seed": cfg.seed,
+        "algo": cfg.train.algo,
+        "symbols": list(cfg.data.symbols),
+        "start": str(cfg.data.start),
+        "end": str(cfg.data.end),
+        "hedge_window_days": cfg.spread.hedge_window_days,
+        "zscore_window_days": cfg.spread.zscore_window_days,
+        "regime_n_states": cfg.regime.n_states,
+        "train_window_days": cfg.backtest.train_window_days,
+        "test_window_days": cfg.backtest.test_window_days,
+        "step_days": cfg.backtest.step_days,
+        "commission_bps_per_side": cfg.costs.commission_bps_per_side,
+        "slippage_half_spread_bps": cfg.costs.slippage_half_spread_bps,
+        "impact_bps_per_pct_adv": cfg.costs.impact_bps_per_pct_adv,
+    }
+    # Only the hyperparameters of the algorithm actually in use.
+    if cfg.train.algo in {"ppo", "sac"}:
+        params["total_timesteps"] = cfg.train.total_timesteps
+        hp = cfg.train.ppo if cfg.train.algo == "ppo" else cfg.train.sac
+        params.update({f"{cfg.train.algo}_{k}": v for k, v in hp.model_dump().items()})
+    return params
+
+
 def _pipeline(config_path: str) -> dict:
     """End-to-end: load -> data -> features -> walk-forward -> metrics dict."""
     from arb.backtest.engine import aggregate, run_walk_forward
     from arb.data.ingest import align_pair, load_pair
     from arb.signals.features import build_features
+    from arb.tracking import start_tracking
     from arb.utils.seeding import seed_everything
 
     cfg = load_config(config_path)
     seed_everything(cfg.seed)
 
-    bars = load_pair(
-        source=cfg.data.source,
-        cache_dir=cfg.data.cache_dir,
-        symbols=cfg.data.symbols,
-        start=str(cfg.data.start),
-        end=str(cfg.data.end),
-        seed=cfg.seed,
-    )
-    pair = align_pair(bars)
-    feats = build_features(pair, cfg.spread.hedge_window_days, cfg.spread.zscore_window_days)
-    results = run_walk_forward(feats, cfg)
-    agg = aggregate(results)
-    return {
-        "config": str(config_path),
-        "pair": [cfg.data.symbols[0], cfg.data.symbols[1]],
-        "n_bars": len(feats),
-        "n_folds": len(results),
-        "aggregate": agg,
-        "per_fold": [
-            {"fold_id": r.fold_id, "metrics": r.metrics} for r in results
-        ],
-    }
+    with start_tracking(cfg.mlflow, run_name=f"{cfg.train.algo}-{Path(config_path).stem}") as tracker:
+        tracker.log_params(_run_params(cfg, config_path))
+
+        bars = load_pair(
+            source=cfg.data.source,
+            cache_dir=cfg.data.cache_dir,
+            symbols=cfg.data.symbols,
+            start=str(cfg.data.start),
+            end=str(cfg.data.end),
+            seed=cfg.seed,
+        )
+        pair = align_pair(bars)
+        feats = build_features(pair, cfg.spread.hedge_window_days, cfg.spread.zscore_window_days)
+        results = run_walk_forward(feats, cfg)
+        agg = aggregate(results)
+
+        tracker.log_metrics({**agg, "n_folds": len(results), "n_bars": len(feats)})
+        # Per-fold metrics as a step series, so folds are comparable across runs.
+        for r in results:
+            tracker.log_metrics({f"fold_{k}": v for k, v in r.metrics.items()})
+
+        out = {
+            "config": str(config_path),
+            "pair": [cfg.data.symbols[0], cfg.data.symbols[1]],
+            "n_bars": len(feats),
+            "n_folds": len(results),
+            "aggregate": agg,
+            "per_fold": [
+                {"fold_id": r.fold_id, "metrics": r.metrics} for r in results
+            ],
+        }
+
+        # Written inside the tracking context so the artifact lands on the run.
+        art_dir = Path(cfg.artifacts_dir)
+        art_dir.mkdir(parents=True, exist_ok=True)
+        metrics_path = art_dir / "smoke_metrics.json"
+        metrics_path.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
+        tracker.log_artifact(metrics_path)
+
+        return out
 
 
 @app.command()
 def smoke(config: str = typer.Option("configs/smoke.yaml", "--config", "-c")) -> None:
     """Run end-to-end smoke pipeline (data -> features -> walk-forward backtest)."""
     out = _pipeline(config)
-    art_dir = Path(load_config(config).artifacts_dir)
-    art_dir.mkdir(parents=True, exist_ok=True)
-    (art_dir / "smoke_metrics.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     log.info(
         "smoke ok | folds=%d | mean_sharpe=%.3f | mean_total_return=%.3f",
         out["n_folds"],

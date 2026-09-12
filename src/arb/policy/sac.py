@@ -18,8 +18,12 @@ class SACPolicyAdapter:
     """Adapter exposing our Policy protocol over an SB3 model.
 
     Unlike :class:`~arb.policy.ppo.PPOPolicyAdapter` this returns a float target
-    position rather than a discrete action index.
+    position rather than a discrete action index. The ``is_continuous`` flag is
+    what tells the backtest runner to pair this policy with the continuous
+    environment instead of coercing its action to an int.
     """
+
+    is_continuous = True
 
     def __init__(self, model: object):
         self._model = model

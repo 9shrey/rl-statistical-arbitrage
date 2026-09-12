@@ -37,3 +37,7 @@ data/processed/*
 
 # Notebooks
 .ipynb_checkpoints/
+
+# MLflow local tracking store
+mlflow.db
+mlruns/

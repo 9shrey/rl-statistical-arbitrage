@@ -108,7 +108,10 @@ class BacktestConfig(BaseModel):
 
 class MlflowConfig(BaseModel):
     enabled: bool = False
-    tracking_uri: str = "file:./mlruns"
+    # MLflow 3.x puts the filesystem store ("file:./mlruns") in maintenance mode and
+    # raises unless MLFLOW_ALLOW_FILE_STORE is set. SQLite is the recommended local
+    # backend and needs no server.
+    tracking_uri: str = "sqlite:///mlflow.db"
     experiment: str = "rl_stat_arb"
 
 

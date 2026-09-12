@@ -11,6 +11,8 @@ from arb.env.gym_env import EnvSpec, PairsTradingEnv
 class PPOPolicyAdapter:
     """Adapter exposing our Policy protocol over an SB3 model."""
 
+    is_continuous = False
+
     def __init__(self, model: object):
         self._model = model
 

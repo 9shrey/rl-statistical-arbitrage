@@ -58,7 +58,7 @@ backtest:
 
 mlflow:
   enabled: false
-  tracking_uri: file:./mlruns
+  tracking_uri: sqlite:///mlflow.db
   experiment: rl_stat_arb
 
 artifacts_dir: artifacts/fast
