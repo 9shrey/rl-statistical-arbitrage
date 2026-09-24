@@ -32,7 +32,7 @@ class RegimeModel:
             )
             m.fit(X)
             means = m.means_
-        except Exception:
+        except ImportError:
             from sklearn.mixture import GaussianMixture  # type: ignore
 
             m = GaussianMixture(
