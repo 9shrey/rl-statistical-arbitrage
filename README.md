@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/9shrey/rl-statistical-arbitrage/actions/workflows/ci.yml/badge.svg)](https://github.com/9shrey/rl-statistical-arbitrage/actions/workflows/ci.yml)
 
-A walk-forward research framework for pairs trading with cointegration-based pair selection, trailing-only features, transaction-cost-adjusted backtests, baseline policies, and optional PPO evaluation.
+A walk-forward research framework for pairs trading with cointegration-based pair selection, trailing-only features, transaction-cost-adjusted backtests, baseline policies, and optional PPO and SAC agents.
 
 This is a research/backtesting project, not a live trading system. It is built to make implementation claims inspectable in code and tests.
 
@@ -12,7 +12,7 @@ This is a research/backtesting project, not a live trading system. It is built t
 - Builds rolling hedge ratios and z-scores using trailing windows only.
 - Runs walk-forward backtests with pair selection performed on each training window only.
 - Models commission, half-spread slippage, and simple linear market impact.
-- Compares buy-hold spread exposure, static z-score, grid-search z-score, and PPO when enabled.
+- Compares buy-hold spread exposure, static z-score, grid-search z-score, PPO, and SAC when enabled.
 - Generates a leaderboard with total return, annualized return/volatility, Sharpe, Sortino, Calmar, max drawdown, turnover, trades, transaction costs, and final equity.
 - Supports fixture-backed point-in-time universe snapshots for tests and local experiments.
 - Optionally logs configs, selected pairs, metrics, leaderboard artifacts, and equity hashes to MLflow.
@@ -24,7 +24,7 @@ flowchart LR
     Raw["Bars + optional universe snapshots"] --> Pairs["Pair selection<br/>Engle-Granger / Johansen"]
     Pairs --> Features["Feature engineering<br/>spread, z-score, microstructure"]
     Features --> Env["Trading environment<br/>costs + drawdown reward"]
-    Env --> Agent["Policy layer<br/>baselines / PPO"]
+    Env --> Agent["Policy layer<br/>baselines / PPO / SAC"]
     Agent --> Backtest["Walk-forward backtest"]
     Backtest --> MLflow["MLflow run metadata"]
     Backtest --> Results["artifacts/<br/>leaderboard + report JSON"]
@@ -37,8 +37,8 @@ flowchart LR
 | Pair selection | `arb.signals.cointegration` Engle-Granger, Johansen, half-life scoring |
 | Features | Rolling hedge ratio, spread, z-score, realized volatility, bid-ask proxy |
 | Regime features | HMM/Gaussian mixture fit on train folds; online-style state prediction |
-| Environment | Custom discrete Gymnasium-compatible pairs-trading env |
-| Policies | Buy-hold, static z-score, grid z-score, PPO |
+| Environment | Gymnasium pairs-trading envs: discrete (flat / long / short) and continuous (target position in [-1, +1]) |
+| Policies | Buy-hold, static z-score, grid z-score, PPO, SAC |
 | Reporting | Markdown leaderboard, JSON report, optional MLflow logging |
 
 ## Implemented vs Future Work
@@ -58,7 +58,6 @@ Implemented:
 
 Future work:
 
-- SAC requires a separate continuous `Box([-1, 1])` target-exposure environment and is not implemented here.
 - Real survivorship-bias control depends on high-quality historical index membership and delisting data. The repo includes a fixture-backed PIT mechanism, not a complete vendor-grade universe database.
 - yfinance data is convenient for demos but not institutional research data.
 
@@ -73,16 +72,16 @@ make smoke
 make report CONFIG=configs/smoke.yaml
 ```
 
-Optional PPO smoke run:
+Leaderboard with trained PPO and SAC agents (fixture data, 9 folds; writes `results/policy_leaderboard.md`):
 
 ```bash
-make report CONFIG=configs/fast_rl.yaml
+arb report --config configs/leaderboard.yaml --include-rl
 ```
 
-Longer research-style run using downloaded daily bars:
+Longer research-style run using downloaded daily bars (yfinance):
 
 ```bash
-make report CONFIG=configs/full.yaml
+make report CONFIG=configs/fast.yaml
 ```
 
 ## Research Rigor
@@ -92,7 +91,7 @@ make report CONFIG=configs/full.yaml
 - Pair selection is repeated per fold using training prices only.
 - Optional universe snapshots are resolved as of the fold training start.
 - HMM/regime models are fit on train data only and not refit on test folds.
-- Baselines are reported alongside PPO rather than hidden.
+- Baselines are reported alongside PPO and SAC rather than hidden.
 - Metrics are transaction-cost-adjusted.
 - Tests cover no-look-ahead signals, pair-selection leakage boundaries, cost effects, config validation, regime no-refit behavior, deterministic smoke runs, and report contents.
 
@@ -116,7 +115,8 @@ make report CONFIG=configs/full.yaml
 - `src/arb/backtest/engine.py` - walk-forward execution
 - `src/arb/report/leaderboard.py` - leaderboard rendering
 - `configs/smoke.yaml` - fast fixture run
-- `configs/fast_rl.yaml` - tiny PPO comparison run
+- `configs/leaderboard.yaml` - baselines vs PPO vs SAC comparison
+- `results/policy_leaderboard.md` - committed leaderboard from that run
 - `docs/resume_bullets.md` - safe resume wording
 
-Keywords: statistical arbitrage, pairs trading, cointegration, PPO, Gymnasium, HMM, walk-forward validation, transaction costs, Sharpe, Sortino, Calmar.
+Keywords: statistical arbitrage, pairs trading, cointegration, PPO, SAC, Gymnasium, HMM, walk-forward validation, transaction costs, Sharpe, Sortino, Calmar.
